@@ -18,6 +18,9 @@
     NSInteger _lastSelectedResolutionIndex;
     NSInteger _customKeyCodes[3];
     UIButton* _customKeyButtons[3];
+    NSInteger _mouseJoystickSpeed;
+    UILabel* _mouseJoystickSpeedLabel;
+    UISlider* _mouseJoystickSpeedSlider;
 }
 
 typedef struct {
@@ -305,6 +308,7 @@ BOOL isCustomResolution(CGSize res) {
     _customKeyCodes[0] = [currentSettings.customKeyCode1 integerValue];
     _customKeyCodes[1] = [currentSettings.customKeyCode2 integerValue];
     _customKeyCodes[2] = [currentSettings.customKeyCode3 integerValue];
+    _mouseJoystickSpeed = [currentSettings.mouseJoystickSpeed integerValue];
     [self addCustomKeyButtonRows];
 }
 
@@ -352,6 +356,31 @@ BOOL isCustomResolution(CGSize res) {
         _customKeyButtons[i] = button;
         [self updateCustomKeyButtonTitle:i];
     }
+
+    CGFloat speedLabelY = highestViewY + 8 + (3 * rowPitch);
+
+    _mouseJoystickSpeedLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, speedLabelY, 280, 21)];
+    _mouseJoystickSpeedLabel.font = [UIFont boldSystemFontOfSize:17];
+    _mouseJoystickSpeedLabel.textColor = [UIColor colorWithRed:0.939 green:0.963 blue:1 alpha:1];
+    [self.scrollView addSubview:_mouseJoystickSpeedLabel];
+    [self updateMouseJoystickSpeedLabel];
+
+    _mouseJoystickSpeedSlider = [[UISlider alloc] initWithFrame:CGRectMake(16, speedLabelY + controlOffsetFromLabel, 450, 28)];
+    _mouseJoystickSpeedSlider.minimumValue = 2;
+    _mouseJoystickSpeedSlider.maximumValue = 40;
+    _mouseJoystickSpeedSlider.value = _mouseJoystickSpeed;
+    _mouseJoystickSpeedSlider.tintColor = [UIColor colorWithRed:0.6716768742 green:0.6171170473 blue:0.9990298748 alpha:1];
+    [_mouseJoystickSpeedSlider addTarget:self action:@selector(mouseJoystickSpeedSliderMoved) forControlEvents:UIControlEventValueChanged];
+    [self.scrollView addSubview:_mouseJoystickSpeedSlider];
+}
+
+- (void)updateMouseJoystickSpeedLabel {
+    _mouseJoystickSpeedLabel.text = [NSString stringWithFormat:@"Mouse Joystick Speed: %ld", (long)_mouseJoystickSpeed];
+}
+
+- (void)mouseJoystickSpeedSliderMoved {
+    _mouseJoystickSpeed = (NSInteger)roundf(_mouseJoystickSpeedSlider.value);
+    [self updateMouseJoystickSpeedLabel];
 }
 
 - (void)updateCustomKeyButtonTitle:(int)index {
@@ -671,7 +700,8 @@ BOOL isCustomResolution(CGSize res) {
                         statsOverlay:statsOverlay
                       customKeyCode1:_customKeyCodes[0]
                       customKeyCode2:_customKeyCodes[1]
-                      customKeyCode3:_customKeyCodes[2]];
+                      customKeyCode3:_customKeyCodes[2]
+                  mouseJoystickSpeed:_mouseJoystickSpeed];
 }
 
 - (void)didReceiveMemoryWarning {

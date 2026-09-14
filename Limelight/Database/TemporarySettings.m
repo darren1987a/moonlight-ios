@@ -88,6 +88,7 @@
     self.customKeyCode1 = settings.customKeyCode1;
     self.customKeyCode2 = settings.customKeyCode2;
     self.customKeyCode3 = settings.customKeyCode3;
+    self.mouseJoystickSpeed = settings.mouseJoystickSpeed;
 #endif
     self.uniqueId = settings.uniqueId;
     

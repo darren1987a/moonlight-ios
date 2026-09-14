@@ -70,7 +70,8 @@
                     statsOverlay:(BOOL)statsOverlay
                   customKeyCode1:(NSInteger)customKeyCode1
                   customKeyCode2:(NSInteger)customKeyCode2
-                  customKeyCode3:(NSInteger)customKeyCode3 {
+                  customKeyCode3:(NSInteger)customKeyCode3
+              mouseJoystickSpeed:(NSInteger)mouseJoystickSpeed {
 
     [_managedObjectContext performBlockAndWait:^{
         Settings* settingsToSave = [self retrieveSettings];
@@ -93,6 +94,7 @@
         settingsToSave.customKeyCode1 = [NSNumber numberWithInteger:customKeyCode1];
         settingsToSave.customKeyCode2 = [NSNumber numberWithInteger:customKeyCode2];
         settingsToSave.customKeyCode3 = [NSNumber numberWithInteger:customKeyCode3];
+        settingsToSave.mouseJoystickSpeed = [NSNumber numberWithInteger:mouseJoystickSpeed];
 
         [self saveData];
     }];

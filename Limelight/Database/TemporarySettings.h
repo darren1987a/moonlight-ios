@@ -37,6 +37,7 @@
 @property (nonatomic, retain) NSNumber * customKeyCode1;
 @property (nonatomic, retain) NSNumber * customKeyCode2;
 @property (nonatomic, retain) NSNumber * customKeyCode3;
+@property (nonatomic, retain) NSNumber * mouseJoystickSpeed;
 
 - (id) initFromSettings:(Settings*)settings;
 

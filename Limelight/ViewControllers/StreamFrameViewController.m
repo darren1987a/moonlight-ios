@@ -30,6 +30,108 @@
 - (id)initWithRefreshRate:(float)arg1 videoDynamicRange:(int)arg2;
 @end
 
+#if !TARGET_OS_TV
+// A self-centering virtual joystick that moves the mouse cursor continuously
+// while held, as an alternative to dragging a finger directly on the video
+// (which still works independently in absolute touch mode). Reuses the same
+// StickOuter/StickInner art as the gamepad on-screen controls for a
+// consistent look.
+@interface MouseJoystickView : UIView
+// Points moved per tick (60Hz) at full stick deflection. Configurable via
+// Settings; defaults to a reasonable value if never set.
+@property (nonatomic) float maxMoveSpeed;
+@end
+
+@implementation MouseJoystickView {
+    UIImageView *_outer;
+    UIImageView *_inner;
+    CGPoint _center;
+    CGFloat _maxKnobOffset;
+    float _stickX; // -1.0 .. 1.0
+    float _stickY;
+    NSTimer *_moveTimer;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        _outer = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"StickOuter"]];
+        _outer.frame = self.bounds;
+        [self addSubview:_outer];
+
+        _inner = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"StickInner"]];
+        _inner.frame = (CGRect){CGPointZero, _inner.image.size};
+        _center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+        _inner.center = _center;
+        [self addSubview:_inner];
+
+        _maxKnobOffset = self.bounds.size.width / 2 - MIN(_inner.image.size.width, _inner.image.size.height) / 2;
+        _maxMoveSpeed = 10.0f;
+    }
+    return self;
+}
+
+- (void)updateKnobForTouch:(UITouch *)touch {
+    CGPoint location = [touch locationInView:self];
+    CGFloat dx = location.x - _center.x;
+    CGFloat dy = location.y - _center.y;
+    CGFloat distance = sqrtf(dx * dx + dy * dy);
+    if (distance > _maxKnobOffset) {
+        dx = dx / distance * _maxKnobOffset;
+        dy = dy / distance * _maxKnobOffset;
+    }
+    _inner.center = CGPointMake(_center.x + dx, _center.y + dy);
+
+    static const float deadZone = 0.1f;
+    float stickX = dx / _maxKnobOffset;
+    float stickY = dy / _maxKnobOffset;
+    _stickX = fabsf(stickX) < deadZone ? 0 : stickX;
+    _stickY = fabsf(stickY) < deadZone ? 0 : stickY;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self updateKnobForTouch:touches.anyObject];
+    if (!_moveTimer) {
+        _moveTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0
+                                                        target:self
+                                                      selector:@selector(sendMouseMove)
+                                                      userInfo:nil
+                                                       repeats:YES];
+    }
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self updateKnobForTouch:touches.anyObject];
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self resetKnob];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self resetKnob];
+}
+
+- (void)resetKnob {
+    [_moveTimer invalidate];
+    _moveTimer = nil;
+    _stickX = 0;
+    _stickY = 0;
+    [UIView animateWithDuration:0.15 animations:^{
+        self->_inner.center = self->_center;
+    }];
+}
+
+- (void)sendMouseMove {
+    if (_stickX == 0 && _stickY == 0) {
+        return;
+    }
+    LiSendMouseMoveEvent((short)(_stickX * _maxMoveSpeed), (short)(_stickY * _maxMoveSpeed));
+}
+
+@end
+#endif
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
@@ -51,7 +153,10 @@
 #if !TARGET_OS_TV
     UIButton *_mouseLeftButton;
     UIButton *_mouseRightButton;
+    MouseJoystickView *_mouseJoystick;
     UIButton *_customKeyButtons[3];
+    UIButton *_customKeyToggleButton;
+    BOOL _customKeyButtonsExpanded;
 #endif
     
 #if !TARGET_OS_TV
@@ -173,6 +278,34 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
     LiSendKeyboardEvent((short)keyCode, KEY_ACTION_DOWN, 0);
     usleep(50 * 1000);
     LiSendKeyboardEvent((short)keyCode, KEY_ACTION_UP, 0);
+}
+
+- (UIButton *)createCustomKeyToggleButton {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    button.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    button.layer.cornerRadius = 8;
+    button.hidden = YES;
+    button.contentEdgeInsets = UIEdgeInsetsMake(8, 14, 8, 14);
+    [button addTarget:self action:@selector(customKeyToggleTapped:) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)customKeyToggleTapped:(UIButton *)sender {
+    _customKeyButtonsExpanded = !_customKeyButtonsExpanded;
+    [_customKeyToggleButton setTitle:_customKeyButtonsExpanded ? @"‹" : @"›" forState:UIControlStateNormal];
+
+    [UIView animateWithDuration:0.2 animations:^{
+        for (int i = 0; i < 3; i++) {
+            self->_customKeyButtons[i].alpha = self->_customKeyButtonsExpanded ? 1.0 : 0.0;
+        }
+    } completion:^(BOOL finished) {
+        for (int i = 0; i < 3; i++) {
+            self->_customKeyButtons[i].hidden = !self->_customKeyButtonsExpanded;
+        }
+    }];
 }
 #endif
 
@@ -306,20 +439,41 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
 #if !TARGET_OS_TV
         // Fixed mouse click buttons, added directly to self.view (not the scroll
         // view or StreamView) so they stay put on screen regardless of zoom/pan.
+        // L and R are stacked vertically in the bottom-right corner (L above R).
         _mouseLeftButton = [self createMouseClickButtonWithTitle:@"L"];
         _mouseRightButton = [self createMouseClickButtonWithTitle:@"R"];
         [self.view addSubview:_mouseLeftButton];
         [self.view addSubview:_mouseRightButton];
 
+        // Self-centering joystick for moving the mouse cursor, in the
+        // bottom-left corner. This is independent of (and in addition to)
+        // dragging a finger directly on the video to move the cursor.
+        _mouseJoystick = [[MouseJoystickView alloc] initWithFrame:CGRectMake(0, 0, 110, 110)];
+        _mouseJoystick.translatesAutoresizingMaskIntoConstraints = NO;
+        _mouseJoystick.hidden = YES;
+        _mouseJoystick.maxMoveSpeed = [_settings.mouseJoystickSpeed floatValue];
+        [self.view addSubview:_mouseJoystick];
+
         [NSLayoutConstraint activateConstraints:@[
-            [_mouseLeftButton.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:20],
-            [_mouseLeftButton.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-20],
             [_mouseRightButton.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-20],
             [_mouseRightButton.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-20],
+            [_mouseLeftButton.trailingAnchor constraintEqualToAnchor:_mouseRightButton.trailingAnchor],
+            [_mouseLeftButton.bottomAnchor constraintEqualToAnchor:_mouseRightButton.topAnchor constant:-12],
+
+            [_mouseJoystick.widthAnchor constraintEqualToConstant:110],
+            [_mouseJoystick.heightAnchor constraintEqualToConstant:110],
+            [_mouseJoystick.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:20],
+            [_mouseJoystick.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-20],
         ]];
 
-        // 3 configurable custom key buttons, in a horizontal row along the top
-        // safe area so they don't overlap the mouse buttons or the touch area.
+        // 3 configurable custom key buttons plus a fold/unfold handle, anchored
+        // to the top-left safe area corner so they don't overlap the mouse
+        // buttons or the touch area.
+        _customKeyButtonsExpanded = YES;
+        _customKeyToggleButton = [self createCustomKeyToggleButton];
+        [_customKeyToggleButton setTitle:@"‹" forState:UIControlStateNormal];
+        [self.view addSubview:_customKeyToggleButton];
+
         for (int i = 0; i < 3; i++) {
             NSInteger keyCode;
             switch (i) {
@@ -332,11 +486,13 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
         }
 
         [NSLayoutConstraint activateConstraints:@[
-            [_customKeyButtons[0].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
-            [_customKeyButtons[1].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
-            [_customKeyButtons[2].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
-            [_customKeyButtons[1].centerXAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerXAnchor],
-            [_customKeyButtons[0].trailingAnchor constraintEqualToAnchor:_customKeyButtons[1].leadingAnchor constant:-12],
+            [_customKeyToggleButton.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
+            [_customKeyToggleButton.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:20],
+            [_customKeyButtons[0].topAnchor constraintEqualToAnchor:_customKeyToggleButton.topAnchor],
+            [_customKeyButtons[1].topAnchor constraintEqualToAnchor:_customKeyToggleButton.topAnchor],
+            [_customKeyButtons[2].topAnchor constraintEqualToAnchor:_customKeyToggleButton.topAnchor],
+            [_customKeyButtons[0].leadingAnchor constraintEqualToAnchor:_customKeyToggleButton.trailingAnchor constant:12],
+            [_customKeyButtons[1].leadingAnchor constraintEqualToAnchor:_customKeyButtons[0].trailingAnchor constant:12],
             [_customKeyButtons[2].leadingAnchor constraintEqualToAnchor:_customKeyButtons[1].trailingAnchor constant:12],
         ]];
 #endif
@@ -520,6 +676,8 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
 #if !TARGET_OS_TV
         self->_mouseLeftButton.hidden = NO;
         self->_mouseRightButton.hidden = NO;
+        self->_mouseJoystick.hidden = NO;
+        self->_customKeyToggleButton.hidden = NO;
         self->_customKeyButtons[0].hidden = NO;
         self->_customKeyButtons[1].hidden = NO;
         self->_customKeyButtons[2].hidden = NO;
