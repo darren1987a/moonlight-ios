@@ -16,6 +16,43 @@
 @implementation SettingsViewController {
     NSInteger _bitrate;
     NSInteger _lastSelectedResolutionIndex;
+    NSInteger _customKeyCodes[3];
+    UIButton* _customKeyButtons[3];
+}
+
+typedef struct {
+    const char *name;
+    short keyCode;
+} CustomKeyOption;
+
+// Common keys for the 3 configurable on-screen buttons. Codes match the VK_*
+// values already used by the keyboard toolbar buttons in StreamView.m.
+static const CustomKeyOption customKeyOptions[] = {
+    {"Escape", 0x1B},
+    {"Tab", 0x09},
+    {"Delete", 0x2E},
+    {"Backspace", 0x08},
+    {"Enter", 0x0D},
+    {"Space", 0x20},
+    {"Windows", 0x5B},
+    {"Shift", 0xA0},
+    {"Ctrl", 0xA2},
+    {"Alt", 0xA4},
+    {"F1", 0x70}, {"F2", 0x71}, {"F3", 0x72}, {"F4", 0x73},
+    {"F5", 0x74}, {"F6", 0x75}, {"F7", 0x76}, {"F8", 0x77},
+    {"F9", 0x78}, {"F10", 0x79}, {"F11", 0x7A}, {"F12", 0x7B},
+    {"Up Arrow", 0x26}, {"Down Arrow", 0x28}, {"Left Arrow", 0x25}, {"Right Arrow", 0x27},
+    {"Home", 0x24}, {"End", 0x23}, {"Page Up", 0x21}, {"Page Down", 0x22}, {"Insert", 0x2D},
+};
+static const int customKeyOptionsCount = sizeof(customKeyOptions) / sizeof(*customKeyOptions);
+
+static NSString *nameForCustomKeyCode(NSInteger keyCode) {
+    for (int i = 0; i < customKeyOptionsCount; i++) {
+        if (customKeyOptions[i].keyCode == keyCode) {
+            return [NSString stringWithUTF8String:customKeyOptions[i].name];
+        }
+    }
+    return @"Unknown";
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -81,16 +118,17 @@ CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
         // indicators. Ignore any views we don't recognize.
         if (![view isKindOfClass:[UILabel class]] &&
             ![view isKindOfClass:[UISegmentedControl class]] &&
-            ![view isKindOfClass:[UISlider class]]) {
+            ![view isKindOfClass:[UISlider class]] &&
+            ![view isKindOfClass:[UIButton class]]) {
             continue;
         }
-        
+
         CGFloat currentViewY = view.frame.origin.y + view.frame.size.height;
         if (currentViewY > highestViewY) {
             highestViewY = currentViewY;
         }
     }
-    
+
     // Add a bit of padding so the view doesn't end right at the button of the display
     self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width,
                                              highestViewY + 20);
@@ -263,6 +301,83 @@ BOOL isCustomResolution(CGSize res) {
     [self.bitrateSlider addTarget:self action:@selector(bitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
     [self updateBitrateText];
     [self updateResolutionDisplayViewText];
+
+    _customKeyCodes[0] = [currentSettings.customKeyCode1 integerValue];
+    _customKeyCodes[1] = [currentSettings.customKeyCode2 integerValue];
+    _customKeyCodes[2] = [currentSettings.customKeyCode3 integerValue];
+    [self addCustomKeyButtonRows];
+}
+
+// Adds 3 rows below the last existing setting for picking which keyboard key
+// each of the 3 on-screen custom key buttons (shown in absolute touch mode)
+// sends. Built entirely in code rather than in the storyboard since there's
+// no existing "pick one of many" control to place there.
+- (void)addCustomKeyButtonRows {
+    CGFloat highestViewY = 0;
+    for (UIView* view in self.scrollView.subviews) {
+        if (![view isKindOfClass:[UILabel class]] &&
+            ![view isKindOfClass:[UISegmentedControl class]] &&
+            ![view isKindOfClass:[UISlider class]]) {
+            continue;
+        }
+        CGFloat currentViewY = view.frame.origin.y + view.frame.size.height;
+        if (currentViewY > highestViewY) {
+            highestViewY = currentViewY;
+        }
+    }
+
+    const CGFloat rowPitch = 65;
+    const CGFloat controlOffsetFromLabel = 29;
+    NSString* rowTitles[3] = {@"Custom Key 1", @"Custom Key 2", @"Custom Key 3"};
+
+    for (int i = 0; i < 3; i++) {
+        CGFloat labelY = highestViewY + 8 + (i * rowPitch);
+
+        UILabel* label = [[UILabel alloc] initWithFrame:CGRectMake(22, labelY, 280, 21)];
+        label.text = rowTitles[i];
+        label.font = [UIFont boldSystemFontOfSize:17];
+        label.textColor = [UIColor colorWithRed:0.939 green:0.963 blue:1 alpha:1];
+        [self.scrollView addSubview:label];
+
+        UIButton* button = [UIButton buttonWithType:UIButtonTypeCustom];
+        button.frame = CGRectMake(16, labelY + controlOffsetFromLabel, 200, 28);
+        button.tag = i;
+        button.backgroundColor = [UIColor colorWithRed:0.6716768742 green:0.6171170473 blue:0.9990298748 alpha:1];
+        button.layer.cornerRadius = 6;
+        button.titleLabel.font = [UIFont systemFontOfSize:15];
+        [button setTitleColor:[UIColor blackColor] forState:UIControlStateNormal];
+        [button addTarget:self action:@selector(customKeyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [self.scrollView addSubview:button];
+
+        _customKeyButtons[i] = button;
+        [self updateCustomKeyButtonTitle:i];
+    }
+}
+
+- (void)updateCustomKeyButtonTitle:(int)index {
+    NSString* name = nameForCustomKeyCode(_customKeyCodes[index]);
+    [_customKeyButtons[index] setTitle:[NSString stringWithFormat:@"%@ ›", name] forState:UIControlStateNormal];
+}
+
+- (void)customKeyButtonTapped:(UIButton *)sender {
+    int index = (int)sender.tag;
+
+    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"Choose Key" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (int i = 0; i < customKeyOptionsCount; i++) {
+        NSString* name = [NSString stringWithUTF8String:customKeyOptions[i].name];
+        short keyCode = customKeyOptions[i].keyCode;
+        [alertController addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            self->_customKeyCodes[index] = keyCode;
+            [self updateCustomKeyButtonTitle:index];
+        }]];
+    }
+    [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+
+    // iPad requires a popover source for action sheets
+    alertController.popoverPresentationController.sourceView = sender;
+    alertController.popoverPresentationController.sourceRect = sender.bounds;
+
+    [self presentViewController:alertController animated:YES completion:nil];
 }
 
 - (void) touchModeChanged {
@@ -553,7 +668,10 @@ BOOL isCustomResolution(CGSize res) {
                            enableHdr:enableHdr
                       btMouseSupport:btMouseSupport
                    absoluteTouchMode:absoluteTouchMode
-                        statsOverlay:statsOverlay];
+                        statsOverlay:statsOverlay
+                      customKeyCode1:_customKeyCodes[0]
+                      customKeyCode2:_customKeyCodes[1]
+                      customKeyCode3:_customKeyCodes[2]];
 }
 
 - (void)didReceiveMemoryWarning {

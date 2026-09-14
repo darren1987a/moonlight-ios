@@ -47,6 +47,12 @@
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
+
+#if !TARGET_OS_TV
+    UIButton *_mouseLeftButton;
+    UIButton *_mouseRightButton;
+    UIButton *_customKeyButtons[3];
+#endif
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
@@ -71,6 +77,102 @@
 - (void)controllerPlayPauseButtonPressed:(id)sender {
     Log(LOG_I, @"Play/Pause button pressed -- backing out of stream");
     [self returnToMainFrame];
+}
+#endif
+
+#if !TARGET_OS_TV
+// In absolute touch mode, dragging a finger only moves the cursor. Clicking is
+// handled separately by these fixed on-screen buttons so movement and clicking
+// don't interfere with each other (e.g. holding one down while dragging with
+// another finger performs a drag/selection).
+- (UIButton *)createMouseClickButtonWithTitle:(NSString *)title {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [button setTitle:title forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:20];
+    [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    button.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    button.layer.cornerRadius = 32;
+    button.hidden = YES;
+    [button.widthAnchor constraintEqualToConstant:64].active = YES;
+    [button.heightAnchor constraintEqualToConstant:64].active = YES;
+    [button addTarget:self action:@selector(mouseClickButtonDown:) forControlEvents:UIControlEventTouchDown];
+    [button addTarget:self action:@selector(mouseClickButtonUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    return button;
+}
+
+- (void)mouseClickButtonDown:(UIButton *)sender {
+    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, sender == _mouseLeftButton ? BUTTON_LEFT : BUTTON_RIGHT);
+}
+
+- (void)mouseClickButtonUp:(UIButton *)sender {
+    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, sender == _mouseLeftButton ? BUTTON_LEFT : BUTTON_RIGHT);
+}
+
+// Short display names for the custom key buttons. Only covers the keys
+// offered in SettingsViewController's key picker.
+static NSString *nameForCustomKeyCode(NSInteger keyCode) {
+    switch (keyCode) {
+        case 0x1B: return @"Esc";
+        case 0x09: return @"Tab";
+        case 0x2E: return @"Del";
+        case 0x08: return @"Bksp";
+        case 0x0D: return @"Enter";
+        case 0x20: return @"Space";
+        case 0x5B: return @"Win";
+        case 0xA0: return @"Shift";
+        case 0xA2: return @"Ctrl";
+        case 0xA4: return @"Alt";
+        case 0x70: return @"F1";
+        case 0x71: return @"F2";
+        case 0x72: return @"F3";
+        case 0x73: return @"F4";
+        case 0x74: return @"F5";
+        case 0x75: return @"F6";
+        case 0x76: return @"F7";
+        case 0x77: return @"F8";
+        case 0x78: return @"F9";
+        case 0x79: return @"F10";
+        case 0x7A: return @"F11";
+        case 0x7B: return @"F12";
+        case 0x26: return @"↑";
+        case 0x28: return @"↓";
+        case 0x25: return @"←";
+        case 0x27: return @"→";
+        case 0x24: return @"Home";
+        case 0x23: return @"End";
+        case 0x21: return @"PgUp";
+        case 0x22: return @"PgDn";
+        case 0x2D: return @"Ins";
+        default: return @"?";
+    }
+}
+
+- (UIButton *)createCustomKeyButtonWithKeyCode:(NSInteger)keyCode tag:(NSInteger)tag {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.tag = tag;
+    [button setTitle:nameForCustomKeyCode(keyCode) forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    button.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    button.layer.cornerRadius = 8;
+    button.hidden = YES;
+    button.contentEdgeInsets = UIEdgeInsetsMake(8, 14, 8, 14);
+    [button addTarget:self action:@selector(customKeyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
+- (void)customKeyButtonTapped:(UIButton *)sender {
+    NSInteger keyCode;
+    switch (sender.tag) {
+        case 0: keyCode = [_settings.customKeyCode1 integerValue]; break;
+        case 1: keyCode = [_settings.customKeyCode2 integerValue]; break;
+        default: keyCode = [_settings.customKeyCode3 integerValue]; break;
+    }
+    LiSendKeyboardEvent((short)keyCode, KEY_ACTION_DOWN, 0);
+    usleep(50 * 1000);
+    LiSendKeyboardEvent((short)keyCode, KEY_ACTION_UP, 0);
 }
 #endif
 
@@ -200,6 +302,44 @@
         // Add StreamView inside a UIScrollView for absolute mode
         [_scrollView addSubview:_streamView];
         [self.view addSubview:_scrollView];
+
+#if !TARGET_OS_TV
+        // Fixed mouse click buttons, added directly to self.view (not the scroll
+        // view or StreamView) so they stay put on screen regardless of zoom/pan.
+        _mouseLeftButton = [self createMouseClickButtonWithTitle:@"L"];
+        _mouseRightButton = [self createMouseClickButtonWithTitle:@"R"];
+        [self.view addSubview:_mouseLeftButton];
+        [self.view addSubview:_mouseRightButton];
+
+        [NSLayoutConstraint activateConstraints:@[
+            [_mouseLeftButton.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:20],
+            [_mouseLeftButton.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-20],
+            [_mouseRightButton.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-20],
+            [_mouseRightButton.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-20],
+        ]];
+
+        // 3 configurable custom key buttons, in a horizontal row along the top
+        // safe area so they don't overlap the mouse buttons or the touch area.
+        for (int i = 0; i < 3; i++) {
+            NSInteger keyCode;
+            switch (i) {
+                case 0: keyCode = [_settings.customKeyCode1 integerValue]; break;
+                case 1: keyCode = [_settings.customKeyCode2 integerValue]; break;
+                default: keyCode = [_settings.customKeyCode3 integerValue]; break;
+            }
+            _customKeyButtons[i] = [self createCustomKeyButtonWithKeyCode:keyCode tag:i];
+            [self.view addSubview:_customKeyButtons[i]];
+        }
+
+        [NSLayoutConstraint activateConstraints:@[
+            [_customKeyButtons[0].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
+            [_customKeyButtons[1].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
+            [_customKeyButtons[2].topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:20],
+            [_customKeyButtons[1].centerXAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerXAnchor],
+            [_customKeyButtons[0].trailingAnchor constraintEqualToAnchor:_customKeyButtons[1].leadingAnchor constant:-12],
+            [_customKeyButtons[2].leadingAnchor constraintEqualToAnchor:_customKeyButtons[1].trailingAnchor constant:12],
+        ]];
+#endif
     }
     else {
         // Add StreamView directly in relative mode
@@ -376,7 +516,15 @@
         self->_tipLabel.hidden = YES;
         
         [self->_streamView showOnScreenControls];
-        
+
+#if !TARGET_OS_TV
+        self->_mouseLeftButton.hidden = NO;
+        self->_mouseRightButton.hidden = NO;
+        self->_customKeyButtons[0].hidden = NO;
+        self->_customKeyButtons[1].hidden = NO;
+        self->_customKeyButtons[2].hidden = NO;
+#endif
+
         [self->_controllerSupport connectionEstablished];
         
         if (self->_settings.statsOverlay) {

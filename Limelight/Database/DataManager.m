@@ -67,8 +67,11 @@
                        enableHdr:(BOOL)enableHdr
                   btMouseSupport:(BOOL)btMouseSupport
                absoluteTouchMode:(BOOL)absoluteTouchMode
-                    statsOverlay:(BOOL)statsOverlay {
-    
+                    statsOverlay:(BOOL)statsOverlay
+                  customKeyCode1:(NSInteger)customKeyCode1
+                  customKeyCode2:(NSInteger)customKeyCode2
+                  customKeyCode3:(NSInteger)customKeyCode3 {
+
     [_managedObjectContext performBlockAndWait:^{
         Settings* settingsToSave = [self retrieveSettings];
         settingsToSave.framerate = [NSNumber numberWithInteger:framerate];
@@ -87,7 +90,10 @@
         settingsToSave.btMouseSupport = btMouseSupport;
         settingsToSave.absoluteTouchMode = absoluteTouchMode;
         settingsToSave.statsOverlay = statsOverlay;
-        
+        settingsToSave.customKeyCode1 = [NSNumber numberWithInteger:customKeyCode1];
+        settingsToSave.customKeyCode2 = [NSNumber numberWithInteger:customKeyCode2];
+        settingsToSave.customKeyCode3 = [NSNumber numberWithInteger:customKeyCode3];
+
         [self saveData];
     }];
 }

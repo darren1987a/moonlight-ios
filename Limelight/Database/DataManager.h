@@ -28,7 +28,10 @@
                        enableHdr:(BOOL)enableHdr
                   btMouseSupport:(BOOL)btMouseSupport
                absoluteTouchMode:(BOOL)absoluteTouchMode
-                    statsOverlay:(BOOL)statsOverlay;
+                    statsOverlay:(BOOL)statsOverlay
+                  customKeyCode1:(NSInteger)customKeyCode1
+                  customKeyCode2:(NSInteger)customKeyCode2
+                  customKeyCode3:(NSInteger)customKeyCode3;
 
 - (NSArray*) getHosts;
 - (void) updateHost:(TemporaryHost*)host;

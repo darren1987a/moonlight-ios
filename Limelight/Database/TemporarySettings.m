@@ -85,6 +85,9 @@
     self.btMouseSupport = settings.btMouseSupport;
     self.absoluteTouchMode = settings.absoluteTouchMode;
     self.statsOverlay = settings.statsOverlay;
+    self.customKeyCode1 = settings.customKeyCode1;
+    self.customKeyCode2 = settings.customKeyCode2;
+    self.customKeyCode3 = settings.customKeyCode3;
 #endif
     self.uniqueId = settings.uniqueId;
     
