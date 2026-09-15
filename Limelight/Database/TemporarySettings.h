@@ -34,6 +34,7 @@
 @property (nonatomic) BOOL btMouseSupport;
 @property (nonatomic) BOOL absoluteTouchMode;
 @property (nonatomic) BOOL statsOverlay;
+@property (nonatomic) BOOL absoluteVirtualButtons;
 @property (nonatomic, retain) NSNumber * customKeyCode1;
 @property (nonatomic, retain) NSNumber * customKeyCode2;
 @property (nonatomic, retain) NSNumber * customKeyCode3;

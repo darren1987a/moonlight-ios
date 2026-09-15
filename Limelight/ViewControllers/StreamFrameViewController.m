@@ -435,8 +435,18 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
         // Add StreamView inside a UIScrollView for absolute mode
         [_scrollView addSubview:_streamView];
         [self.view addSubview:_scrollView];
+    }
+    else {
+        // Add StreamView directly in relative mode
+        [self.view addSubview:_streamView];
+    }
 
 #if !TARGET_OS_TV
+    // The mouse click/joystick/custom-key virtual controls are only relevant
+    // in absolute (touchscreen) mode, and only shown there if the user hasn't
+    // opted out via the Touchscreen Virtual Buttons setting (in which case
+    // AbsoluteTouchHandler falls back to its classic touch-to-click gestures).
+    if (_settings.absoluteTouchMode && _settings.absoluteVirtualButtons) {
         // Fixed mouse click buttons, added directly to self.view (not the scroll
         // view or StreamView) so they stay put on screen regardless of zoom/pan.
         // L and R are stacked vertically in the bottom-right corner (L above R).
@@ -495,13 +505,10 @@ static NSString *nameForCustomKeyCode(NSInteger keyCode) {
             [_customKeyButtons[1].leadingAnchor constraintEqualToAnchor:_customKeyButtons[0].trailingAnchor constant:12],
             [_customKeyButtons[2].leadingAnchor constraintEqualToAnchor:_customKeyButtons[1].trailingAnchor constant:12],
         ]];
+    }
 #endif
-    }
-    else {
-        // Add StreamView directly in relative mode
-        [self.view addSubview:_streamView];
-    }
-    
+
+
     [self.view addSubview:_stageLabel];
     [self.view addSubview:_spinner];
     [self.view addSubview:_tipLabel];

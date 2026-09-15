@@ -21,6 +21,8 @@
     NSInteger _mouseJoystickSpeed;
     UILabel* _mouseJoystickSpeedLabel;
     UISlider* _mouseJoystickSpeedSlider;
+    BOOL _absoluteVirtualButtons;
+    UISegmentedControl* _absoluteVirtualButtonsSelector;
 }
 
 typedef struct {
@@ -309,6 +311,7 @@ BOOL isCustomResolution(CGSize res) {
     _customKeyCodes[1] = [currentSettings.customKeyCode2 integerValue];
     _customKeyCodes[2] = [currentSettings.customKeyCode3 integerValue];
     _mouseJoystickSpeed = [currentSettings.mouseJoystickSpeed integerValue];
+    _absoluteVirtualButtons = currentSettings.absoluteVirtualButtons;
     [self addCustomKeyButtonRows];
 }
 
@@ -372,6 +375,26 @@ BOOL isCustomResolution(CGSize res) {
     _mouseJoystickSpeedSlider.tintColor = [UIColor colorWithRed:0.6716768742 green:0.6171170473 blue:0.9990298748 alpha:1];
     [_mouseJoystickSpeedSlider addTarget:self action:@selector(mouseJoystickSpeedSliderMoved) forControlEvents:UIControlEventValueChanged];
     [self.scrollView addSubview:_mouseJoystickSpeedSlider];
+
+    CGFloat absoluteButtonsLabelY = highestViewY + 8 + (4 * rowPitch);
+
+    UILabel* absoluteButtonsLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, absoluteButtonsLabelY, 280, 21)];
+    absoluteButtonsLabel.text = @"Touchscreen Virtual Buttons";
+    absoluteButtonsLabel.font = [UIFont boldSystemFontOfSize:17];
+    absoluteButtonsLabel.textColor = [UIColor colorWithRed:0.939 green:0.963 blue:1 alpha:1];
+    [self.scrollView addSubview:absoluteButtonsLabel];
+
+    _absoluteVirtualButtonsSelector = [[UISegmentedControl alloc] initWithItems:@[@"No", @"Yes"]];
+    _absoluteVirtualButtonsSelector.frame = CGRectMake(16, absoluteButtonsLabelY + controlOffsetFromLabel, 450, 28);
+    _absoluteVirtualButtonsSelector.selectedSegmentIndex = _absoluteVirtualButtons ? 1 : 0;
+    _absoluteVirtualButtonsSelector.tintColor = [UIColor colorWithRed:0.6716768742 green:0.6171170473 blue:0.9990298748 alpha:1];
+    _absoluteVirtualButtonsSelector.selectedSegmentTintColor = [UIColor colorWithRed:0.6716768742 green:0.6171170473 blue:0.9990298748 alpha:1];
+    [_absoluteVirtualButtonsSelector addTarget:self action:@selector(absoluteVirtualButtonsChanged) forControlEvents:UIControlEventValueChanged];
+    [self.scrollView addSubview:_absoluteVirtualButtonsSelector];
+}
+
+- (void)absoluteVirtualButtonsChanged {
+    _absoluteVirtualButtons = _absoluteVirtualButtonsSelector.selectedSegmentIndex == 1;
 }
 
 - (void)updateMouseJoystickSpeedLabel {
@@ -701,7 +724,8 @@ BOOL isCustomResolution(CGSize res) {
                       customKeyCode1:_customKeyCodes[0]
                       customKeyCode2:_customKeyCodes[1]
                       customKeyCode3:_customKeyCodes[2]
-                  mouseJoystickSpeed:_mouseJoystickSpeed];
+                  mouseJoystickSpeed:_mouseJoystickSpeed
+              absoluteVirtualButtons:_absoluteVirtualButtons];
 }
 
 - (void)didReceiveMemoryWarning {

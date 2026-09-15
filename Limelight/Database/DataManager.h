@@ -32,7 +32,8 @@
                   customKeyCode1:(NSInteger)customKeyCode1
                   customKeyCode2:(NSInteger)customKeyCode2
                   customKeyCode3:(NSInteger)customKeyCode3
-              mouseJoystickSpeed:(NSInteger)mouseJoystickSpeed;
+              mouseJoystickSpeed:(NSInteger)mouseJoystickSpeed
+             absoluteVirtualButtons:(BOOL)absoluteVirtualButtons;
 
 - (NSArray*) getHosts;
 - (void) updateHost:(TemporaryHost*)host;
